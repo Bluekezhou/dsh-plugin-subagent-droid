@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Droid subagent",
+    "description": "Adds a subagent_droid tool that hands standalone tasks to the local Factory Droid CLI (droid exec over ACP) and returns its final answer. Save the Factory API key in Settings → Droid subagent; it stays in the DSH credential store. Droid's permission requests follow the Session's DSH file policy: reads pass, workspace edits pass in workspace-write mode, and commands ask for DSH approval, denied when nobody can answer."
+  }
+}

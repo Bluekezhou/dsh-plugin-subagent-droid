@@ -1,0 +1,11 @@
+# Droid subagent: one row registers the `droid` subagent provider (runs
+# `droid exec --output-format acp`) and the model-facing `subagent_droid`
+# tool, which accepts optional per-call `model` and `reasoning_effort`.
+- insert:
+    - id: subagent-droid
+      name: 'dsh-plugin-subagent-droid'
+      config:
+        providerName: droid
+        command: droid
+        permission: dsh
+        apiKeyRef: FACTORY_API_KEY
