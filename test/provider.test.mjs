@@ -39,6 +39,7 @@ function shimSpawn(spawned, env) {
 
 function setup({ env = {}, config = {}, services = {} } = {}) {
   const spawned = []
+  const logs = []
   const activations = []
   const tools = []
   const listeners = {}
@@ -47,13 +48,13 @@ function setup({ env = {}, config = {}, services = {} } = {}) {
     subagents: { registerProvider(p) { provider = p }, startActivation: async (spec) => { activations.push(spec); return { name: spec.name ?? 'agent-1' } } },
     tools: { register(def) { tools.push(def); return () => {} } },
     effect: (fn) => { const off = fn(); return typeof off === 'function' ? off : () => {} },
-    subprocess: { spawn: shimSpawn(spawned, env) },
-    logger: { warn() {}, info() {} },
+    subprocess: { spawn: services.spawn ?? shimSpawn(spawned, env) },
+    logger: { warn(...args) { logs.push(args) }, info() {} },
     on: (name, fn) => { listeners[name] = fn; return () => {} },
     get: (name) => services[name],
   }
   apply(ctx, Config({ command: 'droid', modelCatalog: false, ...config }))
-  return { provider, spawned, activations, tools, listeners }
+  return { logs, provider, spawned, activations, tools, listeners }
 }
 
 const session = { id: 'parent', header: { cwd: workspace } }
@@ -81,7 +82,7 @@ test('per-call model and effort override configured defaults', async () => {
 
 test('subagent_droid tool forwards model and effort through startActivation', async () => {
   const { tools, activations } = setup()
-  assert.equal(tools.length, 1)
+  assert.equal(tools.length, 2)
   const tool = tools[0]
   assert.equal(tool.name, 'subagent_droid')
   const exec = { agent: parent, signal: new AbortController().signal }
@@ -101,14 +102,15 @@ test('startup reads the Droid model catalog once and lists it in the tool descri
   const { tools, spawned, listeners } = setup({ env: { FAKE_MODE: 'ok' }, services: { credentials }, config: { modelCatalog: true } })
   await new Promise((r) => setTimeout(r, 50))
   assert.equal(spawned.length, 0, 'no probe without a key')
-  assert.equal(tools.length, 1)
+  assert.equal(tools.length, 2)
   assert.doesNotMatch(tools[0].description, /Fable 5\.2/)
   key = 'fk-later'
   listeners['credentials/reference-updated']('FACTORY_API_KEY')
-  for (let i = 0; i < 100 && tools.length < 2; i++) await new Promise((r) => setTimeout(r, 20))
+  for (let i = 0; i < 100 && tools.length < 3; i++) await new Promise((r) => setTimeout(r, 20))
   assert.equal(spawned.length, 1)
-  assert.equal(tools.length, 2)
-  const description = tools[1].description
+  assert.equal(tools.length, 3)
+  assert.deepEqual(spawned[0].stdio.stderr, { maxBytes: 1 })
+  const description = tools[2].description
   assert.match(description, /\nclaude-opus-5-5 \(default\) 1\.6x \[low\|medium\*\|high\]/)
   assert.match(description, /\nclaude-fable-5\.2 3\.2x \[low\|high\*\]/)
   listeners['credentials/reference-updated']('FACTORY_API_KEY')
@@ -142,6 +144,7 @@ test('a run returns the streamed answer and forwards the stored key', async () =
   assert.equal(text(result), 'Hello world key=fk-stored mode=normal model=claude-opus-5-5 effort=medium')
   assert.deepEqual(spawned[0].argv, ['droid', 'exec', '--output-format', 'acp'])
   assert.equal(spawned[0].cwd, workspace)
+  assert.deepEqual(spawned[0].stdio.stderr, { maxBytes: 1 })
 })
 
 test('startup fails closed when Droid does not offer the configured mode', async () => {
@@ -196,4 +199,104 @@ test('cancellation settles as aborted and disposes the child', async () => {
   const result = await run.result
   await run.dispose()
   assert.equal(result.stopReason, 'aborted')
+})
+
+function batchFixture({ text = '', lossy = false, exitCode = 0, hang = false } = {}) {
+  const specs = []
+  let terminated = 0, waited = 0, lookups = 0
+  const f = setup({ config: { extraArgs: ['--do-not-forward'], permission: 'allow' }, services: {
+    credentials: { resolve() { lookups++ } },
+    spawn(spec) {
+      specs.push(spec)
+      return {
+        collected: { stdout: { readFrom: () => ({ text, lossy }) } },
+        done: hang ? new Promise(() => {}) : Promise.resolve({ exitCode, signal: null }),
+        terminate() { terminated++ }, async waitForExit() { waited++; return true },
+      }
+    },
+  } })
+  return { ...f, specs, calls: () => ({ terminated, waited, lookups }) }
+}
+
+for (const backend of ['codex', 'claude']) {
+  test(`subagent_cli ${backend}: restricted flags, no Droid secrets, final answer only`, async () => {
+    const f = batchFixture({ text: backend === 'claude'
+      ? JSON.stringify({ type: 'result', subtype: 'success', result: '最终结果', other: 'private' })
+      : [{ type: 'turn.started' }, { type: 'item.completed', item: { type: 'agent_message', text: 'private' } },
+        { type: 'item.completed', item: { type: 'agent_message', text: '最终结果' } }, { type: 'turn.completed' }].map(e => JSON.stringify(e)).join('\n') })
+    const tool = f.tools.find(t => t.name === 'subagent_cli')
+    await tool.execute({ backend, prompt: '--private-prompt', description: 'test', model: 'test-model', reasoning_effort: 'high' }, { agent: parent, signal: request().signal })
+    const activation = f.activations[0]
+    assert.deepEqual(activation.agentOptions, { provider: 'droid', backend, model: 'test-model', reasoningEffort: 'high' })
+    const run = await f.provider.start(request(activation))
+    assert.equal(text(await run.result), '最终结果')
+    await run.dispose()
+    const [spec] = f.specs
+    assert.equal(spec.stdio.stdin.data, '--private-prompt')
+    assert.equal(spec.cwd, workspace)
+    assert.equal(f.calls().lookups, 0)
+    assert.equal(spec.env, undefined)
+    assert.equal(spec.argv[0], backend)
+    assert.ok(spec.argv.includes('test-model'))
+    assert.doesNotMatch(spec.argv.join(' '), /private-prompt|do-not-forward|bypass|danger|workspace-write/)
+    if (backend === 'codex') {
+      assert.match(spec.argv.join(' '), /--sandbox read-only -c approval_policy="never"/)
+      assert.match(spec.argv.join(' '), /--disable shell_tool/)
+    } else {
+      assert.match(spec.argv.join(' '), /--restricted --strict-mcp-config/)
+      assert.match(spec.argv.join(' '), /--permission-mode dontAsk --permission-prompts none --tools Read,Glob,Grep/)
+    }
+  })
+}
+
+test('generic Droid keeps old options; disabled tools, invalid backend and flag injection fail closed', async () => {
+  const f = batchFixture()
+  const tool = f.tools[1], exec = { agent: parent, signal: request().signal }
+  const args = { description: 'test', prompt: 'hi' }
+  await tool.execute({ ...args, backend: 'droid' }, exec)
+  assert.equal(f.activations[0].provider, 'droid')
+  assert.equal(f.activations[0].agentOptions, undefined)
+  for (const backend of [undefined, 'unknown', '__proto__']) await assert.rejects(async () => tool.execute({ ...args, backend }, exec))
+  for (const agentOptions of [{ backend: 'claude', model: '--bad' }, { backend: 'codex', reasoningEffort: 'custom' }, { backend: 'xyz' }, { backend: ['claude'] }]) {
+    await assert.rejects(f.provider.start(request({ agentOptions })))
+  }
+  assert.equal(f.specs.length, 0)
+  const disabled = setup({ config: { toolName: '' } })
+  assert.equal(disabled.tools.length, 0)
+  await assert.rejects(disabled.provider.start(request({ agentOptions: { backend: 'codex' } })), /disabled/)
+  assert.equal(setup({ config: { cliToolName: '' } }).tools.length, 1)
+  assert.equal(setup({ config: { toolName: 'subagent_cli' } }).tools.length, 1)
+})
+
+test('batch cancellation is prompt and disposal is idempotent', async () => {
+  const f = batchFixture({ hang: true })
+  const abort = new AbortController()
+  const run = await f.provider.start(request({ signal: abort.signal, agentOptions: { backend: 'codex' } }))
+  abort.abort()
+  assert.equal((await run.result).stopReason, 'aborted')
+  await Promise.all([run.dispose(), run.dispose()])
+  assert.deepEqual(f.calls(), { terminated: 1, waited: 1, lookups: 0 })
+})
+
+test('broken, truncated, incomplete and failed CLI outputs are not disclosed', async () => {
+  for (const [backend, opts] of [
+    ['codex', { text: 'private' }], ['codex', { text: '{"type":"item.completed","item":{"type":"agent_message","text":"private"}}' }],
+    ['claude', { text: '{"type":"result","subtype":"success","result":"private"}', lossy: true }],
+    ['claude', { text: '{"type":"result","subtype":"error","result":"private"}' }], ['claude', { text: 'private', exitCode: 1 }],
+  ]) {
+    const f = batchFixture(opts)
+    const run = await f.provider.start(request({ agentOptions: { backend } }))
+    const result = await run.result
+    await run.dispose()
+    assert.equal(result.stopReason, 'error')
+    assert.doesNotMatch(JSON.stringify([result, f.logs]), /private/)
+  }
+})
+
+test('Droid never logs raw credential lookup or process failures', async () => {
+  const secret = () => { throw new Error('private-token') }
+  const f = setup({ services: { credentials: { resolve: secret }, spawn: secret } })
+  await assert.rejects(f.provider.start(request()), e => !e.cause && !e.message.includes('private-token'))
+  assert.equal(f.logs.length, 2)
+  assert.doesNotMatch(JSON.stringify(f.logs), /private-token/)
 })

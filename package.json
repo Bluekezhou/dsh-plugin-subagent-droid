@@ -2,7 +2,7 @@
   "name": "dsh-plugin-subagent-droid",
   "version": "0.1.0",
   "private": true,
-  "description": "Delegate tasks to the Factory Droid CLI as a DSH subagent, under DSH permissions.",
+  "description": "DSH CLI subagents: Factory Droid via ACP, restricted Codex CLI and Claude Code.",
   "type": "module",
   "engines": {
     "dsh": "0.2.2-rc.5"

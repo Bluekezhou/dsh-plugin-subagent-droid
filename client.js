@@ -8,9 +8,9 @@ window.__ModuleLoader__.load({
     const REF = 'FACTORY_API_KEY';
     const words = {
       zh: {
-        menu: 'Droid 子代理',
-        title: 'Droid 子代理',
-        intro: 'Agent 通过 subagent_droid 工具把独立任务交给本机的 Factory Droid CLI（droid exec）。Droid 用自己的模型和工具完成任务，只把最终答复交回 DSH。',
+        menu: 'CLI 子代理',
+        title: 'CLI 子代理',
+        intro: 'subagent_cli 支持 Droid、Codex CLI 和 Claude Code，兼容 subagent_droid。后两者使用本机登录，仅限只读分析。调用可能产生费用。此页密钥只用于 Droid。',
         keyTitle: 'Factory API key',
         keyHint: '密钥保存在 DSH 凭据存储中，只在启动 droid 时作为 FACTORY_API_KEY 传给它；页面不会再显示完整密钥。未保存时使用 DSH 启动环境里的 FACTORY_API_KEY。',
         configured: '已配置',
@@ -26,13 +26,13 @@ window.__ModuleLoader__.load({
         readOnly: '当前凭据来源不可写，无法在这里修改。',
         failed: '操作没有完成：',
         loading: '正在读取…',
-        permTitle: '权限',
+        permTitle: 'Droid 默认权限',
         perm: '读取和搜索直接放行；在会话权限为「工作区可写」时，只改工作区内文件也直接放行；完全访问时全部放行。执行命令等其他操作会在 DSH 中请求审批，没人回答时拒绝。父会话本轮已结束时无法发起审批，这类请求会被拒绝。',
       },
       en: {
-        menu: 'Droid subagent',
-        title: 'Droid subagent',
-        intro: 'Agents delegate standalone tasks to the local Factory Droid CLI (droid exec) through the subagent_droid tool. Droid works with its own models and tools and returns only its final answer to DSH.',
+        menu: 'CLI subagents',
+        title: 'CLI subagents',
+        intro: 'subagent_cli supports Droid and read-only analysis with Codex CLI or Claude Code via their own local login. Calls may incur charges. The key here is only for Droid; subagent_droid remains available.',
         keyTitle: 'Factory API key',
         keyHint: 'The key is kept in the DSH credential store and passed to droid as FACTORY_API_KEY only when a run starts; this page never shows it again. Without a saved key, FACTORY_API_KEY from the DSH launch environment is used.',
         configured: 'Configured',
@@ -48,7 +48,7 @@ window.__ModuleLoader__.load({
         readOnly: 'The current credential source is read-only and cannot be changed here.',
         failed: 'The action did not complete: ',
         loading: 'Loading…',
-        permTitle: 'Permissions',
+        permTitle: 'Default Droid permissions',
         perm: 'Reads and searches pass. With the Session in workspace-write mode, edits confined to the workspace pass; with full access everything passes. Commands and other actions ask for DSH approval and are denied when nobody answers. Once the parent turn has ended no approval can be asked, so such requests are denied.',
       },
     };

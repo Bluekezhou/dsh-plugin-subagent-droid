@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Droid 子代理",
-    "description": "新增 subagent_droid 工具：把独立任务交给本机的 Factory Droid CLI（通过 ACP 运行 droid exec），并取回它的最终答复。在 设置 → Droid 子代理 保存 Factory API key，密钥存放在 DSH 凭据存储中。Droid 的权限请求按会话的 DSH 文件权限处理：读取直接放行，工作区可写模式下只改工作区内文件也放行，执行命令等操作在 DSH 中请求审批，没人回答时拒绝。"
+    "title": "CLI 子代理",
+    "description": "通过 subagent_cli 把独立任务交给本机的 Factory Droid、Codex CLI 或 Claude Code。兼容 subagent_droid 和旧密钥。Droid 默认按会话权限审批，Codex 与 Claude 限只读分析。调用可能产生费用。"
   }
 }
