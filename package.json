@@ -5,7 +5,7 @@
   "description": "DSH CLI subagents: Factory Droid via ACP, restricted Codex CLI and Claude Code.",
   "type": "module",
   "engines": {
-    "dsh": "0.2.2-rc.5"
+    "dsh": "0.3.0-rc.1"
   },
   "exports": {
     ".": "./lib/index.js",
@@ -27,9 +27,9 @@
     "test": "node --import ./test/resolve-hook.mjs --test test/*.test.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-subagent": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
-    "@deepseek-ai/schemastery": "~3.19.0"
+    "@deepseek-ai/dsh-subagent": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "3.20.0"
   },
   "dsh": {
     "bundle": {
